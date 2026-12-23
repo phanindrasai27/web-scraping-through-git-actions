@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   autoscrape:
@@ -10,7 +11,7 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v3  # Updated to latest version assuming v3 is available
+      uses: actions/checkout@v4
 
     - name: Setup R
       uses: r-lib/actions/setup-r@v2
@@ -19,12 +20,17 @@ jobs:
 
     - name: Install packages
       run: |
-        R -e 'install.packages(c("dplyr", "ralger", "magrittr"))'
+        # ralger imports the pipe from rvest, and rvest 1.0.4 stopped re-exporting
+        # it, so loading ralger against a current rvest fails with
+        # "object '%>%' is not exported by 'namespace:rvest'". Install from a CRAN
+        # snapshot taken while rvest was still 1.0.3.
+        R -e 'install.packages(c("dplyr", "ralger", "magrittr"), repos = "https://packagemanager.posit.co/cran/2024-06-01")'
 
     - name: Run script
       run: Rscript crypto_scrapper.R
       
     - name: Commit files
+      if: github.ref == 'refs/heads/main'
       run: |
         git config --local user.name actions-user
         git config --local user.email "actions@github.com"
