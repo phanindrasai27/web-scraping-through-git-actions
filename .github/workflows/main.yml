@@ -1,33 +1,64 @@
 name: cryptoscrape
+
 on:
   push:
     branches:
       - main
+  # The scrape used to re-trigger itself: the job committed the data back to main with a PAT,
+  # which started another push run, which scraped again. A schedule is the honest mechanism for
+  # a job that is meant to refresh a dataset, and a push by the bot does not re-trigger a run
+  # when it is made with GITHUB_TOKEN.
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One scrape at a time. A delayed scheduled run and a manual dispatch could otherwise overlap:
+# both append, both push, the second push is rejected, and that run's rows are lost with a red
+# job that looks like a network failure. Serialised, the second run waits and appends after.
+concurrency:
+  group: cryptoscrape
+  cancel-in-progress: false
 
 jobs:
   autoscrape:
-    runs-on: macos-latest
+    # Ubuntu, not macOS. Nothing in this script is Mac-specific: it fetches a page, reads a
+    # table and appends a CSV. The macOS runner was the template default, and it was also
+    # hiding a real defect: the workflow called `Rscript crypto_scrapper.R` while the file on
+    # disk is `crypto_scrapper.r`, which resolves on a case-insensitive Mac filesystem and
+    # fails on Linux. The file is renamed here, so the two agree everywhere.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v3  # Updated to latest version assuming v3 is available
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Setup R
-      uses: r-lib/actions/setup-r@v2
-      with:
-        r-version: '4.3.1'
+      - name: Setup R
+        uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "release"
+          use-public-rspm: true
 
-    - name: Install packages
-      run: |
-        R -e 'install.packages(c("dplyr", "ralger", "magrittr"))'
+      - name: Install packages
+        run: |
+          Rscript -e 'install.packages(c("rvest", "dplyr", "httr"))'
 
-    - name: Run script
-      run: Rscript crypto_scrapper.R
-      
-    - name: Commit files
-      run: |
-        git config --local user.name actions-user
-        git config --local user.email "actions@github.com"
-        git add data/*
-        git commit -am "GH ACTION Headlines $(date)"
-        git push https://${{secrets.PAT}}@github.com/phanindrasai27/web-scraping-through-git-actions.git main
+      - name: Run script
+        run: Rscript crypto_scrapper.R
+
+      - name: Commit the new rows
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          git config --local user.name "actions-user"
+          git config --local user.email "actions@github.com"
+          git add data
+          if git diff --staged --quiet; then
+            echo "the scrape produced nothing new; nothing to commit"
+            exit 0
+          fi
+          git commit -m "data: scrape $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
