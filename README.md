@@ -41,10 +41,13 @@ credentials, no API key.
 
 Two things worth knowing if you change the script:
 
-- The site answers a request with no `User-Agent` with HTTP 403 and a ten-byte body. The script
-  sends a browser `User-Agent` and fails with the status code when the site refuses, because
-  `rvest` reports a bare connection failure as `cannot open the connection`, which reads as a
-  network fault when the cause is a missing header.
+- The site's WAF refuses a request whose `User-Agent` says curl or libcurl. Measured on 28
+  December: `curl/8` gets 403 with a ten-byte body; no `User-Agent` header at all gets 200; a
+  browser `User-Agent` gets 200; `curl/8` with `Accept: text/html` still gets 403. `httr` sends
+  libcurl's string by default, so the script sends a browser one and reports the status when the
+  site refuses, because `rvest` turns a refused request into `cannot open the connection`, which
+  reads as a network fault when the cause is the header. The same request from another network
+  has returned 200, so this is one observation of a filter rather than a rule about the site.
 - The script does not use `ralger`. It did, and `ralger` imports the pipe from `rvest`, which
   stopped re-exporting it in 1.0.4; `ralger` is also archived on CRAN. Reading the table with
   `rvest` directly removed the dependency and the breakage.

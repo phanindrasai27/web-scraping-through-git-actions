@@ -28,8 +28,9 @@ request proves the scrape without writing to `main`.
 
 - **The page layout changes.** `html_table` returns different columns, or none. The script stops
   with a message naming what it found rather than writing a malformed CSV.
-- **The site starts refusing the request.** The script stops with the HTTP status. If that
-  happens, the User-Agent is the first thing to check.
+- **The site starts refusing the request.** The script stops with the HTTP status. The first
+  thing to check is the `User-Agent`: the site's WAF refuses curl's string and accepts a browser
+  one, or none at all. Try the request both ways before assuming a network fault.
 - **The scrape produces no new rows.** The commit step exits 0 and says so, rather than failing
   on an empty `git commit`.
 
