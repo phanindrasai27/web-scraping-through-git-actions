@@ -11,9 +11,14 @@ library(httr)
 
 url <- "https://goldprice.org/cryptocurrency-price"
 
-# The site answers a request with no User-Agent with 403 and a ten-byte body, which rvest
-# reports as "cannot open the connection": the message names a network fault and the cause is
-# a missing header. Send a browser User-Agent, and fail with the status when the site refuses.
+# The site sits behind a WAF that refuses a request whose User-Agent says curl or libcurl:
+# with the default curl User-Agent it answers 403 with a ten-byte body, and rvest reports that
+# as "cannot open the connection", which names a network fault when the cause is the header.
+# Measured from this box on 28 December: curl/8 -> 403 (10 bytes); no User-Agent header at all
+# -> 200 (582,554 bytes); browser User-Agent -> 200 (582,555 bytes); curl/8 with Accept:
+# text/html -> 403. So it is the curl string that is refused, not the absence of one. httr
+# sends libcurl's by default, so a browser User-Agent is sent here, and a refusal is reported
+# with its status.
 response <- GET(url, user_agent(
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 ))
@@ -44,9 +49,26 @@ if (any(empty)) {
 data$DateTime <- Sys.time()
 
 dir.create("data", showWarnings = FALSE)
+path <- "data/data.csv"
+
+# Appending a differently shaped row is how a scrape corrupts its own dataset: the file keeps
+# one header and gains rows with more or fewer fields, and nothing fails. The old script dropped
+# the eighth column by position and would have done exactly that the day the page added a
+# column, so the shape is checked before the append rather than assumed.
+if (file.exists(path)) {
+  existing <- names(read.csv(path, nrows = 1, check.names = FALSE))
+  if (!identical(existing, names(data))) {
+    stop(
+      "the scrape no longer matches ", path, " and will not be appended.\n",
+      "  file has:   ", paste(existing, collapse = ", "), "\n",
+      "  scrape has: ", paste(names(data), collapse = ", ")
+    )
+  }
+}
+
 write.table(
-  data, "data/data.csv",
-  sep = ",", col.names = !file.exists("data/data.csv"),
+  data, path,
+  sep = ",", col.names = !file.exists(path),
   append = TRUE, row.names = FALSE
 )
 message("wrote ", nrow(data), " row(s) with ", ncol(data), " column(s): ",

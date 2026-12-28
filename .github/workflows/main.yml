@@ -15,6 +15,13 @@ on:
 permissions:
   contents: write
 
+# One scrape at a time. A delayed scheduled run and a manual dispatch could otherwise overlap:
+# both append, both push, the second push is rejected, and that run's rows are lost with a red
+# job that looks like a network failure. Serialised, the second run waits and appends after.
+concurrency:
+  group: cryptoscrape
+  cancel-in-progress: false
+
 jobs:
   autoscrape:
     # Ubuntu, not macOS. Nothing in this script is Mac-specific: it fetches a page, reads a
