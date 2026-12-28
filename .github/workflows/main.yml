@@ -37,7 +37,7 @@ jobs:
 
       - name: Install packages
         run: |
-          Rscript -e 'install.packages(c("rvest", "dplyr"))'
+          Rscript -e 'install.packages(c("rvest", "dplyr", "httr"))'
 
       - name: Run script
         run: Rscript crypto_scrapper.R

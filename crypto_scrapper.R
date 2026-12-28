@@ -7,10 +7,21 @@
 # rvest alone reads the same table, is maintained, and installs as a binary on Linux.
 library(rvest)
 library(dplyr)
+library(httr)
 
 url <- "https://goldprice.org/cryptocurrency-price"
 
-page <- read_html(url)
+# The site answers a request with no User-Agent with 403 and a ten-byte body, which rvest
+# reports as "cannot open the connection": the message names a network fault and the cause is
+# a missing header. Send a browser User-Agent, and fail with the status when the site refuses.
+response <- GET(url, user_agent(
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+))
+if (http_error(response)) {
+  stop("the site refused the request: HTTP ", status_code(response), " from ", url)
+}
+
+page <- read_html(content(response, as = "text", encoding = "UTF-8"))
 tables <- html_table(page, fill = TRUE)
 if (length(tables) == 0) {
   stop("no table found at ", url, ": the page layout changed or the request was refused")
